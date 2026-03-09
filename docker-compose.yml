@@ -4,9 +4,17 @@ services:
         container_name: rag-elasticsearch
         ports:
             - "9200:9200"
-        environment: ['CLI_JAVA_OPTS=-Xms512m -Xmx512m','bootstrap.memory_lock=true','discovery.type=single-node','xpack.security.enabled=false', 'xpack.security.enrollment.enabled=false', 'http.cors.allow-origin=http://localhost:8180', 'http.cors.enabled=true']
+        environment:
+            - CLI_JAVA_OPTS=-Xms512m -Xmx512m
+            - bootstrap.memory_lock=true
+            - discovery.type=single-node
+            - xpack.security.enabled=false
+            - xpack.security.enrollment.enabled=false
+            - http.cors.allow-origin=http://localhost:8180
+            - http.cors.enabled=true
         volumes:
-            -   ./elasticsearch/synonyms:/usr/share/elasticsearch/config/synonyms
+            - ./elasticsearch/synonyms:/usr/share/elasticsearch/config/synonyms
+            - es-data:/usr/share/elasticsearch/data
         networks:
             - local
         deploy:
@@ -17,6 +25,12 @@ services:
                 reservations:
                     cpus: '0.50'
                     memory: 1024M
+        healthcheck:
+            test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
+            interval: 30s
+            timeout: 10s
+            retries: 5
+
     rag-elasticvue:
         image: cars10/elasticvue
         container_name: rag-elasticvue
@@ -24,21 +38,49 @@ services:
             - "8180:8080"
         networks:
             - local
+        depends_on:
+            rag-elasticsearch:
+                condition: service_healthy
+
     rag-langchain:
         build: langchain/docker
         container_name: rag-langchain
         ports:
-          - "8501:8501"  # Ajoutez cette ligne
+            - "8501:8501"
         volumes:
-          - ./langchain/app:/var/www/app
+            - ./langchain/app:/var/www/app
+            - sqlite-data:/var/www/app/data
+        environment:
+            - GAMEAGENT_DB_PATH=/var/www/app/data/gameagent.db
+            - GAMES_CSV_PATH=/var/www/app/data/games.csv
+            - ES_URL=http://rag-elasticsearch:9200
+            - OLLAMA_URL=http://rag-ollama:11434
+            - OLLAMA_MODEL=llama3
+            - USE_ELASTICSEARCH=true
         networks:
-          - local
+            - local
+        depends_on:
+            rag-elasticsearch:
+                condition: service_healthy
+
     rag-ollama:
         image: ollama/ollama:latest
         container_name: rag-ollama
         ports:
-          - 11434:11434
+            - "11434:11434"
+        volumes:
+            - ollama-data:/root/.ollama
         networks:
-          - local
+            - local
+        deploy:
+            resources:
+                limits:
+                    memory: 4096M
+
 networks:
     local:
+
+volumes:
+    es-data:
+    sqlite-data:
+    ollama-data:
