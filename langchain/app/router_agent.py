@@ -1,10 +1,11 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
+from settings import OLLAMA_MODEL, OLLAMA_URL
 
 # LLM dédié au routing (température 0 = décisions stables)
 router_llm = ChatOllama(
-    model="llama3",
-    base_url="http://rag-ollama:11434",
+    model=OLLAMA_MODEL,
+    base_url=OLLAMA_URL,
     temperature=0
 )
 

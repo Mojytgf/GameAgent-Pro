@@ -1,0 +1,194 @@
+GAMEAGENT PRO - DOCUMENTATION DU PROJET
+=======================================
+
+1) BUT DU PROJET
+----------------
+Ce projet implemente un assistant IA de recommandation de jeux video base sur:
+- un LLM local (Ollama),
+- une recherche semantique (Elasticsearch + embeddings),
+- une interface conversationnelle Streamlit,
+- un stockage SQLite pour l'historique des conversations.
+
+Objectif principal:
+- Repondre a des questions sur les jeux,
+- Recommander des jeux selon les preferences utilisateur,
+- Donner des informations analytiques sur le dataset.
+
+
+2) VUE D'ENSEMBLE DE L'ARCHITECTURE
+------------------------------------
+Composants principaux:
+1. rag-ollama
+   - Sert les modeles LLM localement (ex: llama3.2).
+2. rag-elasticsearch
+   - Stocke l'index vectoriel des jeux.
+   - Sert la recherche semantique et certaines requetes analytiques.
+3. rag-langchain
+   - Contient la logique applicative (agents, UI, indexation, sqlite).
+4. rag-elasticvue
+   - UI d'administration Elasticsearch (debug/inspection).
+
+Flux simplifie:
+Utilisateur -> Streamlit -> Router Agent
+-> Recommendation Agent (RAG) OU Dataset Agent OU General Agent
+-> Reponse utilisateur
++ log conversation dans SQLite.
+
+
+3) STRUCTURE LOGIQUE DES AGENTS
+-------------------------------
+A. router_agent.py
+- Role: classifie la requete dans une categorie:
+  - general
+  - recommendation
+  - dataset
+- Utilise ChatOllama avec temperature=0 pour des decisions stables.
+- Fallback securite: si categorie inconnue, retourne "general".
+
+B. general_agent.py
+- Role: repond aux questions generales/hors recommandation.
+- Utilise l'historique de conversation pour contextualiser.
+
+C. game_agent.py (agent de recommandation)
+- Role: coeur de la recommandation personnalisee.
+- Pipeline LangGraph:
+  1. retrieve_games:
+     - recherche semantique dans Elasticsearch,
+     - extraction de preferences (genre, plateforme, mode, budget),
+     - filtrage puis reranking.
+  2. enrichir_rawg:
+     - enrichit avec des infos RAWG (cache lru),
+     - fallback par genre si besoin.
+  3. recommander_jeux:
+     - genere une reponse finale en francais via LLM.
+
+D. dataset_agent.py
+- Role: reponses analytiques simples sur le dataset:
+  - taille du dataset,
+  - jeu le plus recent,
+  - jeu le plus ancien.
+- Interroge Elasticsearch via client officiel.
+
+
+4) DONNEES ET INDEXATION
+-------------------------
+Fichier d'entree principal:
+- langchain/app/data/games.csv
+
+Script:
+- langchain/app/esindex.py
+
+Fonctionnement:
+1. Supprime/recree l'index cible.
+2. Charge le CSV et filtre les donnees.
+3. Construit des documents LangChain (content + metadata).
+4. Indexe par batch dans Elasticsearch.
+
+Notes:
+- MAX_INDEX_DOCS permet de limiter le volume pour des tests rapides.
+- Certaines lignes peuvent echouer a l'indexation (caracteres/specifiques),
+  elles sont ignorees et comptees dans les echecs.
+
+
+5) HISTORIQUE SQLITE
+--------------------
+Fichier:
+- langchain/app/sqlite_store.py
+
+Base:
+- path configure via GAMEAGENT_DB_PATH
+- en docker: /var/www/app/storage/gameagent.db
+
+Tables:
+1. conversations
+   - id, channel, started_at, ended_at
+2. messages
+   - id, conversation_id, role(user/assistant), content, route, created_at
+
+Utilisation:
+- creation automatique du schema au demarrage,
+- chaque message utilisateur/assistant est enregistre,
+- onglet Historique dans Streamlit lit ces tables.
+
+
+6) INTERFACE STREAMLIT (app.py)
+--------------------------------
+L'application contient 4 onglets:
+1. Chat
+   - conversation principale (style assistant IA).
+2. Historique
+   - consultation des conversations SQLite (CLI + Streamlit).
+3. Comment ca marche
+   - explication du pipeline agentique.
+4. A propos
+   - contexte et objectifs de l'interface.
+
+Le chat utilise route_query() puis appelle:
+- game_agent() si recommendation,
+- dataset_agent() si dataset,
+- general_agent() sinon.
+
+
+7) PARAMETRES DE CONFIGURATION (ENV)
+-------------------------------------
+Parametres principaux (docker-compose):
+- ES_URL=http://rag-elasticsearch:9200
+- ES_INDEX=rag
+- OLLAMA_URL=http://rag-ollama:11434
+- OLLAMA_MODEL=llama3.2
+- RAWG_API_KEY=<optionnelle mais recommandee>
+- RETRIEVAL_K=12
+- FINAL_RECOMMENDATIONS=3
+- MAX_INDEX_DOCS=0
+- GAMEAGENT_DB_PATH=/var/www/app/storage/gameagent.db
+
+Important:
+- Dans settings.py, la valeur par defaut de OLLAMA_MODEL est encore "llama3".
+  En pratique, docker-compose force bien "llama3.2".
+
+
+8) DEMARRAGE DU PROJET
+-----------------------
+1. Lancer la stack:
+   docker compose up -d
+
+2. Verifier modele Ollama:
+   docker exec rag-ollama ollama pull llama3.2
+
+3. Lancer l'indexation:
+   docker exec rag-langchain sh -c "cd /var/www/app && .venv/bin/python esindex.py"
+
+4. Lancer Streamlit:
+   docker exec -d rag-langchain sh -c "cd /var/www/app && .venv/bin/streamlit run app.py --server.address 0.0.0.0 --server.port 8501"
+
+5. Ouvrir:
+   http://localhost:8501
+
+
+9) POINTS FORTS
+---------------
+- Architecture modulaire (agents specialises).
+- RAG local (donnees + LLM en local).
+- Historique persistent SQLite.
+- UI multi-onglets claire pour l'utilisateur.
+
+
+10) LIMITES ACTUELLES
+---------------------
+- Quelques documents echouent a l'indexation CSV.
+- Possibles doublons d'index en cas de retry sans ID stable.
+- RAWG dependent de la cle API et de la disponibilite externe.
+
+
+11) PISTES D'AMELIORATION
+-------------------------
+- Ajouter un ID deterministe a l'indexation pour eviter les doublons.
+- Ajouter des tests automatiques (unitaires + integration).
+- Ajouter observabilite (logs structures + metriques de latence).
+- Etendre dataset_agent avec plus de stats (genre, plateforme, notes).
+
+
+FIN
+---
+Ce document sert de reference technique rapide pour comprendre, lancer,
+maintenir et presenter le projet.

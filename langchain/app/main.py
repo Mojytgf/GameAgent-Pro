@@ -1,15 +1,16 @@
 from general_agent import general_agent
 from game_agent import game_agent
-from utils import is_game_request
 from router_agent import route_query
 from dataset_agent import dataset_agent
-from langchain_core.prompts import MessagesPlaceholder
-from langchain_core.messages import AIMessage, HumanMessage
+from sqlite_store import init_db, create_conversation, close_conversation, add_message
 
 # Initialise une liste pour stocker l'historique
 chat_history = []
 
 def chat():
+    init_db()
+    conversation_id = create_conversation("cli")
+
     print("\n🎮 GameAgent")
     print("Tapez 'quit' pour quitter\n")
 
@@ -21,6 +22,7 @@ def chat():
 
         if user_input.lower() in ["quit", "exit", "q"]:
             print("À bientôt ! 🎮")
+            close_conversation(conversation_id)
             break
 
         # Ajoute l'entrée utilisateur à l'historique
@@ -28,6 +30,7 @@ def chat():
 
         # Utilisation du router
         route = route_query(user_input)
+        add_message(conversation_id, "user", user_input, route)
 
         if route == "recommendation":
             response = game_agent(user_input)
@@ -39,6 +42,7 @@ def chat():
 
         # Ajoute la réponse de l'agent à l'historique
         chat_history.append(("assistant", response))
+        add_message(conversation_id, "assistant", response, route)
 
         print("\n" + "="*50)
         print(response)

@@ -4,13 +4,14 @@ from langchain_elasticsearch.vectorstores import ElasticsearchStore
 from langchain_core.documents import Document
 import pandas as pd
 import math
+from settings import ES_URL, ES_INDEX, MAX_INDEX_DOCS
 
 # ============================================
 # NETTOYAGE BASE ELASTICSEARCH
 # ============================================
-Elasticsearch("http://rag-elasticsearch:9200").options(
+Elasticsearch(ES_URL).options(
     ignore_status=[400, 404]
-).indices.delete(index='rag')
+).indices.delete(index=ES_INDEX)
 
 print("🗑️  Base nettoyée")
 
@@ -22,8 +23,8 @@ embeddings = HuggingFaceEmbeddings(
 )
 
 vectorstore = ElasticsearchStore(
-    es_url="http://rag-elasticsearch:9200",
-    index_name="rag",
+    es_url=ES_URL,
+    index_name=ES_INDEX,
     embedding=embeddings
 )
 
@@ -68,8 +69,9 @@ try:
     if "rating" in df.columns:
         df = df[pd.to_numeric(df["rating"], errors="coerce") >= 3.5]
 
-    # Limiter à 2000 jeux pour la rapidité
-    df = df.head(2000)
+    # Limiter le volume d'indexation seulement si configuré.
+    if MAX_INDEX_DOCS > 0:
+        df = df.head(MAX_INDEX_DOCS)
 
     print(f"📊 {len(df)} jeux chargés depuis le CSV")
 

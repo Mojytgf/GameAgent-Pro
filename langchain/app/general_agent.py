@@ -1,9 +1,10 @@
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_ollama import ChatOllama
 from utils import is_game_request
+from settings import OLLAMA_MODEL, OLLAMA_URL
 
 # Initialisation du modèle
-llm = ChatOllama(model="llama3", base_url="http://rag-ollama:11434", temperature=0.3)
+llm = ChatOllama(model=OLLAMA_MODEL, base_url=OLLAMA_URL, temperature=0.3)
 
 def format_chat_history(chat_history):
     """Formate l'historique pour le prompt."""
@@ -36,7 +37,10 @@ prompt_general = ChatPromptTemplate.from_messages([
 ])
 
 # Fonction pour l'agent principal avec gestion des cas limites
-def general_agent(user_input: str, chat_history: list = []) -> str:
+def general_agent(user_input: str, chat_history=None) -> str:
+    if chat_history is None:
+        chat_history = []
+
     if is_game_request(user_input):
         return (
             "Je vais transférer ta demande à notre expert en jeux vidéo "

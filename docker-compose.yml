@@ -49,13 +49,19 @@ services:
             - "8501:8501"
         volumes:
             - ./langchain/app:/var/www/app
-            - sqlite-data:/var/www/app/data
+            - sqlite-data:/var/www/app/storage
         environment:
-            - GAMEAGENT_DB_PATH=/var/www/app/data/gameagent.db
+            - GAMEAGENT_DB_PATH=/var/www/app/storage/gameagent.db
+            - SQLITE_JOURNAL_MODE=WAL
             - GAMES_CSV_PATH=/var/www/app/data/games.csv
             - ES_URL=http://rag-elasticsearch:9200
+            - ES_INDEX=rag
             - OLLAMA_URL=http://rag-ollama:11434
-            - OLLAMA_MODEL=llama3
+            - OLLAMA_MODEL=llama3.2
+            - RETRIEVAL_K=12
+            - FINAL_RECOMMENDATIONS=3
+            - MAX_INDEX_DOCS=0
+            - RAWG_API_KEY=${RAWG_API_KEY:-}
             - USE_ELASTICSEARCH=true
         networks:
             - local

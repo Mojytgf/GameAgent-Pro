@@ -3,13 +3,16 @@ import requests
 from langchain.tools import tool
 
 from functools import lru_cache
+from settings import RAWG_API_KEY
 
-# Clé gratuite sur rawg.io (100k requêtes/mois)
-# S'inscrire sur : https://rawg.io/apidocs
-RAWG_API_KEY = "7da6d67b202942e39d3083b3555911b9"
+def _ensure_api_key() -> bool:
+    return bool(RAWG_API_KEY.strip())
 
 @lru_cache(maxsize=32)
 def get_infos_jeu(name: str) -> str:
+    if not _ensure_api_key():
+        return "RAWG indisponible: variable d'environnement RAWG_API_KEY manquante."
+
     try:
         url = f"https://api.rawg.io/api/games"
         params = {
@@ -18,6 +21,7 @@ def get_infos_jeu(name: str) -> str:
             "search_exact": True
         }
         response = requests.get(url, params=params, timeout=5)
+        response.raise_for_status()
         data = response.json()
 
         if not data.get("results"):
@@ -44,6 +48,9 @@ def get_infos_jeu(name: str) -> str:
         return f"Erreur API RAWG: {str(e)}"
 
 def rechercher_jeux_similaires(genre: str) -> str:
+    if not _ensure_api_key():
+        return "RAWG indisponible: variable d'environnement RAWG_API_KEY manquante."
+
     try:
         url = "https://api.rawg.io/api/games"
         params = {
@@ -55,6 +62,7 @@ def rechercher_jeux_similaires(genre: str) -> str:
         }
 
         response = requests.get(url, params=params, timeout=5)
+        response.raise_for_status()
         data = response.json()
 
         if not data.get("results"):
